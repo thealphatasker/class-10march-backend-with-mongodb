@@ -2,70 +2,82 @@ import cors from "cors";
 import express from "express";
 import Product from "./model/Product.js";
 import mongoose from "mongoose";
+import dotenv from "dotenv";
+
+dotenv.config();
 
 const app = express();
 
 app.use(cors());
 app.use(express.json());
 
-async function ConnectDB() {
+// MongoDB connection logic
+const connectDB = async () => {
   try {
-    await mongoose.connect(
-      "mongodb+srv://hassan:aliweww1234wess@cluster0.c4bnpyq.mongodb.net/",
-    );
-    console.log("MongoDB connected");
+    const conn = await mongoose.connect(process.env.MONGODB_URI, {
+      family: 4,
+    });
+    console.log(`MongoDB Connected: ${conn.connection.host}`);
   } catch (error) {
-    console.error("MongoDB connection error:", error);
+    console.error(`Error: ${error.message}`);
+    // Don't exit here if you want the server to still run without DB, 
+    // but usually in these tasks the DB is required.
+    // process.exit(1); 
   }
-}
-
-ConnectDB();
+};
 
 app.get("/products", async (req, res) => {
   try {
     const products = await Product.find();
     res.json(products);
   } catch (error) {
-    res.status(500).json({ message: "Error fetching products" });
+    res.status(500).json({ message: "Error fetching products", error: error.message });
   }
 });
 
 app.post("/products", async (req, res) => {
   try {
-    const newProductFields = req.body;
-    const newProduct = new Product(newProductFields);
+    const newProduct = new Product(req.body);
     await newProduct.save();
     res.status(201).json(newProduct);
   } catch (error) {
-    res.status(500).json({ message: "Error creating product", error: error });
+    res.status(500).json({ message: "Error creating product", error: error.message });
   }
 });
 
 app.delete("/products/:id", async (req, res) => {
   try {
     const { id } = req.params;
-    await Product.findOneAndDelete({ id });
-    res.status(204).send();
+    const deletedProduct = await Product.findOneAndDelete({ id });
+    if (!deletedProduct) {
+      return res.status(404).json({ message: "Product not found" });
+    }
+    res.status(200).json({ message: "Product deleted successfully" });
   } catch (error) {
-    res.status(500).json({ message: "Error deleting product" });
+    res.status(500).json({ message: "Error deleting product", error: error.message });
   }
 });
 
 app.put("/products/:id", async (req, res) => {
   try {
     const { id } = req.params;
-    const updatedProductFields = req.body;
     const updatedProduct = await Product.findOneAndUpdate(
       { id },
-      updatedProductFields,
-      { new: true },
+      req.body,
+      { new: true }
     );
+    if (!updatedProduct) {
+      return res.status(404).json({ message: "Product not found" });
+    }
     res.json(updatedProduct);
   } catch (error) {
-    res.status(500).json({ message: "Error updating product" });
+    res.status(500).json({ message: "Error updating product", error: error.message });
   }
 });
 
-app.listen(5050, () => {
-  console.log("Server is running on port 5050");
+const PORT = process.env.PORT || 5050;
+
+app.listen(PORT, () => {
+  console.log(`Server is running on port ${PORT}`);
+  connectDB();
 });
